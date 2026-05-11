@@ -58,12 +58,16 @@ class People(BaseModel):
 
 
 def get_people_from_input(input_str: str) -> People:
-    raw_people = input_str.split(",")
+    raw_people = [raw_person.strip() for raw_person in input_str.split(",")]
     people = {}
     pairs = {}
     for raw_person in raw_people:
+        if not raw_person:
+            continue
         if "+" in raw_person:
-            raw_pair = raw_person.split("+")
+            raw_pair = [person.strip() for person in raw_person.split("+")]
+            if len(raw_pair) != 2 or not all(raw_pair):
+                raise ValueError("Pair must contain exactly two people")
             first = Person(name=raw_pair[0])
             second = Person(name=raw_pair[1])
             pair = Pair(first=first, second=second)

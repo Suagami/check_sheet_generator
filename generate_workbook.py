@@ -258,8 +258,50 @@ class BillWorkBookGenerator:
                 continue
             if j == i + 1:
                 continue
+            if j < i and self.people.is_person_in_pair(j_person.id):
+                continue
 
             j_bill_col = self.number_to_column_name(3 + j + 1)
+            if self.people.is_person_second_in_pair(j_person.id):
+                continue
+
+            if self.people.is_person_first_in_pair(j_person.id):
+                j_second_bill_col = self.number_to_column_name(3 + j + 1 + 1)
+                j_second_person = self.people.get_second_from_pair(j_person.id)
+
+                row_subformula = (
+                    f"{j_person.name}!${first_bill_col}$2+{j_person.name}!${second_bill_col}$2"
+                    f"+{j_second_person.name}!${first_bill_col}$2+{j_second_person.name}!${second_bill_col}$2"
+                    f"-{i_person.name}!{j_bill_col}$2-{i_person.name}!{j_second_bill_col}$2"
+                    f"-{second_person.name}!{j_bill_col}$2-{second_person.name}!{j_second_bill_col}$2"
+                )
+                ws.merge_range(
+                    3 + i,
+                    2 + j,
+                    3 + i + 1,
+                    2 + j + 1,
+                    f"=IF(({row_subformula})<0,0,{row_subformula})",
+                    self.get_ok_format(i),
+                )
+                self.fill_conditional_debt_format(ws, 3 + i, 2 + j)
+
+                col_subformula = (
+                    f"{i_person.name}!{j_bill_col}$2+{i_person.name}!{j_second_bill_col}$2"
+                    f"+{second_person.name}!{j_bill_col}$2+{second_person.name}!{j_second_bill_col}$2"
+                    f"-{j_person.name}!${first_bill_col}$2-{j_person.name}!${second_bill_col}$2"
+                    f"-{j_second_person.name}!${first_bill_col}$2-{j_second_person.name}!${second_bill_col}$2"
+                )
+                ws.merge_range(
+                    3 + j,
+                    2 + i,
+                    3 + j + 1,
+                    2 + i + 1,
+                    f"=IF(({col_subformula})<0,0,{col_subformula})",
+                    self.get_ok_format(j),
+                )
+                self.fill_conditional_debt_format(ws, 3 + j, 2 + i)
+                continue
+
             row_subformula = (
                 f"{j_person.name}!${first_bill_col}$2+{j_person.name}!${second_bill_col}$2"
                 f"-{i_person.name}!{j_bill_col}$2-{second_person.name}!{j_bill_col}$2"
