@@ -5,7 +5,7 @@ from zipfile import ZipFile
 import pytest
 from xlsxwriter.worksheet import Worksheet
 
-from generate_workbook import BillWorkBookGenerator
+from generate_workbook import BillWorkBookGenerator, TOTAL_SHEET_DESCRIPTION
 from models import get_people_from_input, People
 
 
@@ -66,6 +66,25 @@ def test_bill_workbook_generator_merges_pair_cells(path: Path):
         "F8:F9",
         "G7:H7",
     }.issubset(merged_ranges)
+
+
+def test_bill_workbook_generator_adds_description(path: Path):
+    people = get_people_from_input("1,2,3")
+    generator = BillWorkBookGenerator(people, path)
+
+    generator.generate()
+
+    with ZipFile(path) as workbook:
+        shared_strings_xml = workbook.read("xl/sharedStrings.xml")
+    shared_strings = ElementTree.fromstring(shared_strings_xml)
+    namespace = {"xlsx": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    strings = [
+        text.text
+        for text in shared_strings.findall(".//xlsx:t", namespace)
+        if text.text
+    ]
+
+    assert TOTAL_SHEET_DESCRIPTION in strings
 
 
 @pytest.mark.parametrize("row, format_color", ((0, "FFFFFF"), (1, "E0F7FA")))

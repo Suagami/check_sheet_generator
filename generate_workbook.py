@@ -7,6 +7,15 @@ from models import People, Person
 import xlsxwriter
 
 MAX_PERSONAL_SHEET_ROWS = 100
+TOTAL_SHEET_DESCRIPTION = (
+    "Каждый заполняет свои чеки в своём листе\n"
+    "(в том, который назван его именем), потом\n"
+    "тот кто потреблял так сказать товар или\n"
+    "услугу, ставит в этом чеке галочку на\n"
+    "пересечении себя и этой позиции\n\n"
+    "И в итоге, если все все проставят, на данном\n"
+    "листе будет указано кто кому сколько должен"
+)
 
 
 class BillWorkBookGenerator:
@@ -99,6 +108,13 @@ class BillWorkBookGenerator:
                 "valign": "vcenter",
             }
         )
+        self.description_format = self.wb.add_format(
+            {
+                "align": "left",
+                "valign": "top",
+                "text_wrap": True,
+            }
+        )
 
     def generate(self) -> None:
         """Создание и заполнение книги Excel для расчета чеков"""
@@ -124,6 +140,20 @@ class BillWorkBookGenerator:
 
         self.fill_total_table(ws)
         self.fill_calculated_table(ws)
+        self.fill_description(ws)
+
+    def fill_description(self, ws: Worksheet) -> None:
+        description_col = self.people.count() + 3
+
+        ws.set_column(description_col, description_col + 3, width=18)
+        ws.merge_range(
+            5,
+            description_col,
+            11,
+            description_col + 3,
+            TOTAL_SHEET_DESCRIPTION,
+            self.description_format,
+        )
 
     def fill_total_table(self, ws: Worksheet) -> None:
         """Заполнение таблицы Кто/Кому"""
