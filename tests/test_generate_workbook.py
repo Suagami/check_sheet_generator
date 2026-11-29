@@ -39,6 +39,51 @@ def test_bill_workbook_generator_with_multiple_pairs(path: Path):
     assert path.is_file()
 
 
+def test_personal_table_keeps_totals_outside_filter_and_checks_all_participants(
+    path: Path,
+):
+    people = get_people_from_input("Цена,О'Нил")
+    BillWorkBookGenerator(people, path).generate()
+    namespace = {"xlsx": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+
+    with ZipFile(path) as workbook:
+        summary = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        personal = ElementTree.fromstring(workbook.read("xl/worksheets/sheet2.xml"))
+        table = ElementTree.fromstring(workbook.read("xl/tables/table1.xml"))
+
+    assert table.get("ref") == "A2:I1000"
+    assert table.find("xlsx:autoFilter", namespace).get("ref") == "A2:I1000"
+    assert personal.find(".//xlsx:pane", namespace).get("topLeftCell") == "B3"
+    assert personal.find(".//xlsx:conditionalFormatting", namespace).get("sqref") == (
+        "A3:A1000"
+    )
+
+    columns = table.findall(".//xlsx:tableColumn", namespace)
+    assert [column.get("name") for column in columns[1:5]] == [
+        "Цена",
+        "Проверка",
+        "Цена (2)",
+        "О'Нил",
+    ]
+    status = columns[2].findtext("xlsx:calculatedColumnFormula", namespaces=namespace)
+    assert "COUNTIF([[#This Row],[Цена (2)]:[О''Нил]],TRUE)" in status
+    for fragment in ("Никто не взял", "Не совпадает", "ОК", 'FIND("×"'):
+        assert fragment in status
+    assert (
+        personal.findtext('.//xlsx:c[@r="C1000"]/xlsx:f', namespaces=namespace)
+        == status
+    )
+    assert personal.find('.//xlsx:c[@r="E1000"]', namespace).get("t") == "b"
+    assert (
+        personal.findtext('.//xlsx:c[@r="D1"]/xlsx:f', namespaces=namespace)
+        == f"SUM({table.get('name')}[Доля Цена])"
+    )
+    assert any(
+        "'О''Нил'!$D$1" in formula.text
+        for formula in summary.findall(".//xlsx:f", namespace)
+    )
+
+
 def test_bill_workbook_generator_merges_pair_cells(path: Path):
     people = get_people_from_input("1,2+3,4,5+6")
     generator = BillWorkBookGenerator(people, path)

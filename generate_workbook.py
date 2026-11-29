@@ -1,12 +1,13 @@
 from pathlib import Path
 
 from xlsxwriter.format import Format
+from xlsxwriter.utility import quote_sheetname
 from xlsxwriter.worksheet import Worksheet
 
 from models import People, Person
 import xlsxwriter
 
-MAX_PERSONAL_SHEET_ROWS = 100
+MAX_PERSONAL_SHEET_ROWS = 1000
 TOTAL_SHEET_DESCRIPTION = (
     "Каждый заполняет свои чеки в своём листе\n"
     "(в том, который назван его именем), потом\n"
@@ -22,7 +23,6 @@ class BillWorkBookGenerator:
     def __init__(self, people: People, path: Path):
         self.people = people
 
-        self.personal_sheet_width = 3 + self.people.count() + 2 + self.people.count()
         self.wb = xlsxwriter.Workbook(path)
 
         self.header_format = self.wb.add_format(
@@ -63,9 +63,6 @@ class BillWorkBookGenerator:
         self.debt_format = self.wb.add_format(
             {
                 "bg_color": "#FCE8B2",
-                "border": 1,
-                "align": "center",
-                "valign": "vcenter",
             }
         )
         self.ok_format_0 = self.wb.add_format(
@@ -199,8 +196,9 @@ class BillWorkBookGenerator:
 
             ws.write_string(row, 0, i_person.name, self.default_format)
 
-            cost_formula = f"=SUM({i_person.name}!$B$3:$B${MAX_PERSONAL_SHEET_ROWS})"
-            calculated_formula = f"=SUM({i_person.name}!$D$2:${last_bill_column}$2)"
+            sheet = quote_sheetname(i_person.name)
+            cost_formula = f"={sheet}!$B$1"
+            calculated_formula = f"=SUM({sheet}!$D$1:${last_bill_column}$1)"
             not_calculated_formula = f"=ROUND($B{row + 1}-$C{row + 1}, 2)"
 
             ws.write_formula(row, 1, cost_formula, self.ok_format_0)
@@ -241,6 +239,7 @@ class BillWorkBookGenerator:
     def fill_common_cells(self, ws: Worksheet, i: int, i_person: Person):
         """Заполнение ячеек таблицы Кто/Кому для стандартных случаев"""
 
+        i_sheet = quote_sheetname(i_person.name)
         for j, j_person in enumerate(self.people.people_mapping.values()):
             if j < i:
                 continue
@@ -251,10 +250,9 @@ class BillWorkBookGenerator:
                 continue
             i_bill_col = self.number_to_column_name(3 + i + 1)
             j_bill_col = self.number_to_column_name(3 + j + 1)
+            j_sheet = quote_sheetname(j_person.name)
 
-            row_subformula = (
-                f"{j_person.name}!${i_bill_col}$2-{i_person.name}!{j_bill_col}$2"
-            )
+            row_subformula = f"{j_sheet}!${i_bill_col}$1-{i_sheet}!${j_bill_col}$1"
             ws.write_formula(
                 3 + i,
                 2 + j,
@@ -263,9 +261,7 @@ class BillWorkBookGenerator:
             )
             self.fill_conditional_debt_format(ws, 3 + i, 2 + j)
 
-            col_subformula = (
-                f"{i_person.name}!{j_bill_col}$2-{j_person.name}!${i_bill_col}$2"
-            )
+            col_subformula = f"{i_sheet}!${j_bill_col}$1-{j_sheet}!${i_bill_col}$1"
             ws.write_formula(
                 3 + j,
                 2 + i,
@@ -280,6 +276,8 @@ class BillWorkBookGenerator:
         first_bill_col = self.number_to_column_name(3 + i + 1)
         second_bill_col = self.number_to_column_name(3 + i + 1 + 1)
         second_person = self.people.get_second_from_pair(i_person.id)
+        first_sheet = quote_sheetname(i_person.name)
+        second_sheet = quote_sheetname(second_person.name)
         for j, j_person in enumerate(self.people.people_mapping.values()):
             if i == j:
                 ws.merge_range(
@@ -295,15 +293,17 @@ class BillWorkBookGenerator:
             if self.people.is_person_second_in_pair(j_person.id):
                 continue
 
+            j_sheet = quote_sheetname(j_person.name)
             if self.people.is_person_first_in_pair(j_person.id):
                 j_second_bill_col = self.number_to_column_name(3 + j + 1 + 1)
                 j_second_person = self.people.get_second_from_pair(j_person.id)
+                j_second_sheet = quote_sheetname(j_second_person.name)
 
                 row_subformula = (
-                    f"{j_person.name}!${first_bill_col}$2+{j_person.name}!${second_bill_col}$2"
-                    f"+{j_second_person.name}!${first_bill_col}$2+{j_second_person.name}!${second_bill_col}$2"
-                    f"-{i_person.name}!{j_bill_col}$2-{i_person.name}!{j_second_bill_col}$2"
-                    f"-{second_person.name}!{j_bill_col}$2-{second_person.name}!{j_second_bill_col}$2"
+                    f"{j_sheet}!${first_bill_col}$1+{j_sheet}!${second_bill_col}$1"
+                    f"+{j_second_sheet}!${first_bill_col}$1+{j_second_sheet}!${second_bill_col}$1"
+                    f"-{first_sheet}!${j_bill_col}$1-{first_sheet}!${j_second_bill_col}$1"
+                    f"-{second_sheet}!${j_bill_col}$1-{second_sheet}!${j_second_bill_col}$1"
                 )
                 ws.merge_range(
                     3 + i,
@@ -316,10 +316,10 @@ class BillWorkBookGenerator:
                 self.fill_conditional_debt_format(ws, 3 + i, 2 + j)
 
                 col_subformula = (
-                    f"{i_person.name}!{j_bill_col}$2+{i_person.name}!{j_second_bill_col}$2"
-                    f"+{second_person.name}!{j_bill_col}$2+{second_person.name}!{j_second_bill_col}$2"
-                    f"-{j_person.name}!${first_bill_col}$2-{j_person.name}!${second_bill_col}$2"
-                    f"-{j_second_person.name}!${first_bill_col}$2-{j_second_person.name}!${second_bill_col}$2"
+                    f"{first_sheet}!${j_bill_col}$1+{first_sheet}!${j_second_bill_col}$1"
+                    f"+{second_sheet}!${j_bill_col}$1+{second_sheet}!${j_second_bill_col}$1"
+                    f"-{j_sheet}!${first_bill_col}$1-{j_sheet}!${second_bill_col}$1"
+                    f"-{j_second_sheet}!${first_bill_col}$1-{j_second_sheet}!${second_bill_col}$1"
                 )
                 ws.merge_range(
                     3 + j,
@@ -333,8 +333,8 @@ class BillWorkBookGenerator:
                 continue
 
             row_subformula = (
-                f"{j_person.name}!${first_bill_col}$2+{j_person.name}!${second_bill_col}$2"
-                f"-{i_person.name}!{j_bill_col}$2-{second_person.name}!{j_bill_col}$2"
+                f"{j_sheet}!${first_bill_col}$1+{j_sheet}!${second_bill_col}$1"
+                f"-{first_sheet}!${j_bill_col}$1-{second_sheet}!${j_bill_col}$1"
             )
             ws.merge_range(
                 3 + i,
@@ -347,8 +347,8 @@ class BillWorkBookGenerator:
             self.fill_conditional_debt_format(ws, 3 + i, 2 + j)
 
             col_subformula = (
-                f"{i_person.name}!{j_bill_col}$2+{second_person.name}!{j_bill_col}$2"
-                f"-{j_person.name}!${first_bill_col}$2-{j_person.name}!${second_bill_col}$2"
+                f"{first_sheet}!${j_bill_col}$1+{second_sheet}!${j_bill_col}$1"
+                f"-{j_sheet}!${first_bill_col}$1-{j_sheet}!${second_bill_col}$1"
             )
             ws.merge_range(
                 3 + j,
@@ -364,50 +364,101 @@ class BillWorkBookGenerator:
         """Заполнение персонального листа"""
 
         ws = self.wb.add_worksheet(person.name)
+        table_name = f"Bill_{person.id.hex}"
+        participants = [member.name for member in self.people.people_mapping.values()]
+        headers = self.personal_table_headers(participants)
+        first_checkbox = 3
+        after_checkboxes = first_checkbox + len(participants)
+        first_share = after_checkboxes + 2
+        checkbox_refs = [
+            self.table_column_ref(header)
+            for header in headers[first_checkbox:after_checkboxes]
+        ]
+        checkbox_range = checkbox_refs[0]
+        if len(checkbox_refs) > 1:
+            checkbox_range += f":{checkbox_refs[-1]}"
+        checked = f"COUNTIF([[#This Row],{checkbox_range}],TRUE)"
+        price = "[[#This Row],[Цена]]"
+        title = "[[#This Row],[Название]]"
+        expected = f'IFERROR(--LEFT({title},FIND("×",{title})-1),1)'
+        unassigned = "⚠️ Никто не взял"
+        status = (
+            f'=IF(OR({price}="",AND({title}="",{price}=0)),"",'
+            f'IF({checked}=0,"{unassigned}",IF({checked}={expected},"✅ ОК",'
+            f'"⚠️ Не совпадает: надо "&{expected}&" отмечено "&{checked})))'
+        )
 
-        self.generate_header_for_personal_sheet(ws)
-        self.fill_formulas_for_personal_sheet(ws)
-
-    def generate_header_for_personal_sheet(self, ws: Worksheet) -> None:
-        """Заполнение заголовка в таблице персонального листа"""
-
-        for col in range(0, self.personal_sheet_width):
-            ws.write(0, col, "", self.header_format)
-
-        ws.write(0, 0, "Название", self.header_format)
-        ws.set_column("A:A", width=20)
-        ws.write(0, 1, "Цена", self.header_format)
-
-        for i, i_person in enumerate(self.people.people_mapping.values()):
-            ws.write(0, i + 3, i_person.name, self.header_format)
-            ws.write(
-                0, i + 3 + self.people.count() + 2, i_person.name, self.header_format
+        columns = [{"header": header} for header in headers]
+        columns[2]["formula"] = status
+        for offset, checkbox_ref in enumerate(checkbox_refs):
+            columns[first_share + offset]["formula"] = (
+                f"=IF([[#This Row],{checkbox_ref}],{price}/{checked},0)"
             )
+        ws.add_table(
+            1,
+            0,
+            MAX_PERSONAL_SHEET_ROWS - 1,
+            len(columns) - 1,
+            {"name": table_name, "style": "Table Style Light 1", "columns": columns},
+        )
 
-    def fill_formulas_for_personal_sheet(self, ws: Worksheet) -> None:
-        """Заполнение формул в таблице персонального листа"""
-
-        for i, i_person in enumerate(self.people.people_mapping.values()):
-            cost_column = 1
-            bill_column = 3 + i
-            last_bill_column = 3 + self.people.count() - 1
-            bill_formula_column = 3 + self.people.count() + 2 + i
-
-            sum_formula = (
-                f"=SUM({self.number_to_column_name(bill_formula_column + 1)}3:"
-                f"{self.number_to_column_name(bill_formula_column + 1)}{MAX_PERSONAL_SHEET_ROWS + 1})"
+        ws.write_string(0, 0, "Итого", self.header_format)
+        ws.write_formula(0, 1, f"=SUM({table_name}[Цена])", self.header_format)
+        for offset, header in enumerate(headers[first_share:]):
+            share_ref = self.table_column_ref(header)
+            ws.write_formula(
+                0,
+                first_checkbox + offset,
+                f"=SUM({table_name}{share_ref})",
+                self.header_format,
             )
-            ws.write_formula(1, bill_column, sum_formula)
+        for row in range(2, MAX_PERSONAL_SHEET_ROWS):
+            ws.write_number(row, 1, 0)
+            ws.write_formula(row, 2, status, value="")
+            for col in range(first_checkbox, after_checkboxes):
+                ws.insert_checkbox(row, col, False)
 
-            for j in range(2, MAX_PERSONAL_SHEET_ROWS):
-                ws.write_number(j, cost_column, 0.0)
-                ws.insert_checkbox(j, bill_column, False)
+        ws.set_column(0, 0, width=44)
+        ws.set_column(1, 1, width=14)
+        ws.set_column(2, 2, width=47)
+        checkbox_headers = headers[first_checkbox:after_checkboxes]
+        for col, header in enumerate(checkbox_headers, start=first_checkbox):
+            ws.set_column(col, col, width=max(12, len(header) + 4))
+        ws.set_column(after_checkboxes, first_share - 1, options={"hidden": True})
+        ws.freeze_panes(2, 1)
+        ws.conditional_format(
+            2,
+            0,
+            MAX_PERSONAL_SHEET_ROWS - 1,
+            0,
+            {
+                "type": "formula",
+                "criteria": f'=$C3="{unassigned}"',
+                "format": self.red_format,
+            },
+        )
 
-                bill_formula = (
-                    f"=IF({self.get_cell(bill_column, j)},$B{j + 1}/"
-                    f"COUNTIF($D{j + 1}:${self.get_cell(last_bill_column, j)},TRUE),0)"
-                )
-                ws.write_formula(j, bill_formula_column, bill_formula)
+    @staticmethod
+    def personal_table_headers(participants: list[str]) -> list[str]:
+        """Заголовки столбцов таблицы Excel должны быть уникальными."""
+        headers = ["Название", "Цена", "Проверка"]
+        used = {header.casefold() for header in headers}
+        extra_headers = ["Столбец 1", "Столбец 2"]
+        share_headers = [f"Доля {name}" for name in participants]
+        for label in [*participants, *extra_headers, *share_headers]:
+            header = label
+            suffix = 2
+            while header.casefold() in used:
+                header = f"{label} ({suffix})"
+                suffix += 1
+            headers.append(header)
+            used.add(header.casefold())
+        return headers
+
+    @staticmethod
+    def table_column_ref(header: str) -> str:
+        escaped = "".join(f"'{char}" if char in "[]#'@" else char for char in header)
+        return f"[{escaped}]"
 
     @staticmethod
     def number_to_column_name(n: int) -> str:
